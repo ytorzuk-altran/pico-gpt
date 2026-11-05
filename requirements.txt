@@ -1,6 +1,8 @@
+tensorflow
 datasets
 transformers
 numpy
 mwparserfromhell
 tensorboard
 tensorboard-plugin-profile
+keras_hub
