@@ -108,6 +108,37 @@ class BpeTokenizerTrainer:
         return tuple(new_word)
 
 
-trainer = BpeTokenizerTrainer()
-vocab, merges = trainer.train_bpe_tokenizer('vocab.txt', 1000, [])
-print(vocab)
+class BytesToStringEncoder:
+    def __init__(self):
+        bs = (
+            list(range(ord("!"), ord("~") + 1)) +  # 33–126
+            list(range(ord("¡"), ord("¬") + 1)) +  # 161–172
+            list(range(ord("®"), ord("ÿ") + 1))    # 174–255
+        )
+        cs = bs[:]
+        n = 0
+        for b in range(256):
+            if b not in bs:
+                bs.append(b)
+                cs.append(256 + n)
+                n += 1
+        self.byte2char = dict(zip(bs, (chr(c) for c in cs)))
+        self.char2byte = {v: k for k, v in self.byte2char.items()}
+    
+    def bytes_to_token_str(self, data: bytes) -> str:
+            return "".join(self.byte2char[b] for b in data)
+
+    def token_str_to_bytes(self, token_str: str) -> bytes:
+        return bytes(self.char2byte[c] for c in token_str)
+
+
+#trainer = BpeTokenizerTrainer()
+#vocab, merges = trainer.train_bpe_tokenizer('vocab.txt', 1000, [])
+#print(vocab)
+
+encoder = BytesToStringEncoder()
+raw_bytes = "Hello,\n world!".encode("utf-8")
+vocab_str = encoder.bytes_to_token_str(raw_bytes)
+print(vocab_str)
+decoded = encoder.token_str_to_bytes(vocab_str).decode("utf-8")
+print(repr(decoded))
