@@ -1,7 +1,7 @@
 import tensorflow as tf
 import numpy as np
 import argparse
-from tokenizer import build_tokenizer
+from bpe_tokenizer import build_tokenizer
 from model import build_decoder_only_transformer
 import os
 

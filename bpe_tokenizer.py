@@ -1,26 +1,27 @@
 import regex, keras_hub
+import json
 import numpy as np
+import tensorflow as tf
 from collections import defaultdict
+from wiki_dataset import get_training_text
+from pathlib import Path
 
 class BpeTokenizerTrainer:
     def __init__(self):
         self.PRE_TOKEN_REGEX = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
 
-    def train_bpe_tokenizer(self, input_path, vocab_size, special_tokens):
-        # Read the corpus
-        with open(input_path, encoding="utf-8") as f:
-            corpus = f.read()
-
+    def train_bpe_tokenizer(self, dataset, vocab_size, special_tokens):
         # Initialize vocabulary with all byte values
         vocab = {idx: bytes([idx]) for idx in range(256)}
 
         # Pretokenize: split corpus into "words" using regex
         word_frequencies_raw = {}
-        for match in regex.finditer(self.PRE_TOKEN_REGEX, corpus):
-            word = match.group()
-            word_bytes = tuple(word.encode("utf-8"))
-            word_frequencies_raw[word_bytes] = word_frequencies_raw.get(word_bytes, 0) + 1
-
+        for corpus_chunk in dataset.as_numpy_iterator():
+            for match in regex.finditer(self.PRE_TOKEN_REGEX, corpus_chunk.decode("utf-8")):
+                word = match.group()
+                word_bytes = tuple(word.encode("utf-8"))
+                word_frequencies_raw[word_bytes] = word_frequencies_raw.get(word_bytes, 0) + 1
+        print(f'Words number {len(word_frequencies_raw)}')
         words = {}
         word_freqs = {}
         for word_id, (word_tuple, freq) in enumerate(word_frequencies_raw.items()):
@@ -131,14 +132,33 @@ class BytesToStringEncoder:
     def token_str_to_bytes(self, token_str: str) -> bytes:
         return bytes(self.char2byte[c] for c in token_str)
 
+def build_tokenizer(vocab_path = "vocab.txt", merges_path = "merges.txt", vocab_size = 4000):
+    if not Path(vocab_path).is_file() or not Path(merges_path).is_file():
+        trainer = BpeTokenizerTrainer()
+        dataset = tf.data.Dataset.from_generator(get_training_text,
+                                    output_signature=tf.TensorSpec(shape=(), dtype=tf.string))
+        vocab, merges = trainer.train_bpe_tokenizer(dataset, vocab_size, [])
 
-#trainer = BpeTokenizerTrainer()
-#vocab, merges = trainer.train_bpe_tokenizer('vocab.txt', 1000, [])
-#print(vocab)
+        encoder = BytesToStringEncoder()
 
-encoder = BytesToStringEncoder()
-raw_bytes = "Hello,\n world!".encode("utf-8")
-vocab_str = encoder.bytes_to_token_str(raw_bytes)
-print(vocab_str)
-decoded = encoder.token_str_to_bytes(vocab_str).decode("utf-8")
-print(repr(decoded))
+        keras_vocab = {
+            encoder.bytes_to_token_str(tok_bytes): token_id
+            for token_id, tok_bytes in vocab.items()
+        }
+
+        keras_merges = [
+            f"{encoder.bytes_to_token_str(p1)} {encoder.bytes_to_token_str(p2)}"
+            for p1, p2 in merges
+        ]
+
+        with open(vocab_path, "w", encoding="utf-8") as f:
+                json.dump(keras_vocab, f, ensure_ascii=False, indent=2)
+
+        with open(merges_path, "w", encoding="utf-8") as f:
+            for merge in keras_merges:
+                f.write(f"{merge}\n")
+
+    return keras_hub.tokenizers.BytePairTokenizer(
+        vocabulary=vocab_path,
+        merges=merges_path
+    )

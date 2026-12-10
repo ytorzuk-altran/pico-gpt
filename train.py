@@ -2,7 +2,7 @@ import tensorflow as tf
 import numpy as np
 from model import build_decoder_only_transformer
 from wiki_dataset import WikiDataset
-from tokenizer import build_tokenizer
+from bpe_tokenizer import build_tokenizer
 import argparse
 import os
 import sys
